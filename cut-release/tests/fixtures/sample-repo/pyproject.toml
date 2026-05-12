@@ -1,0 +1,4 @@
+[project]
+name = "tracine-sample"
+version = "1.0.0"
+description = "Fixture for the cut-release integration test"

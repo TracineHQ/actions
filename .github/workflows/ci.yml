@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# One run per ref. Cancel in-progress runs on the same branch so a quick
+# follow-up push doesn't double-spend CI minutes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@8d55fbecc275b1c35dbe060458839f8d30439ccf  # v3
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Pin Python
+        run: uv python pin 3.12
+
+      - name: Install dev deps (frozen)
+        # --frozen refuses to resolve unlisted versions. Without it, uv.lock
+        # is decoration; with it, the lock is the supply-chain contract.
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check
+
+      - name: Typecheck
+        run: uv run mypy cut-release/bump.py
+
+      - name: Test
+        run: uv run pytest -ra
+
+  integration:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Check out the action repo into a subdir so $GITHUB_WORKSPACE can hold
+      # the fixture independently. Composite `uses: ./action/cut-release`
+      # resolves from this layout.
+      - name: Check out the action
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5  # v4
+        with:
+          persist-credentials: false
+          path: action
+
+      - name: Copy fixture into the workspace root
+        run: |
+          cp -R action/cut-release/tests/fixtures/sample-repo/. ./
+          ls -la
+
+      - name: Run cut-release against the fixture
+        id: bump
+        uses: ./action/cut-release
+        with:
+          version: 'v1.1.0'
+          plugin-name: 'sample'
+          blurb: 'Integration-test release.'
+          date: '2026-05-11'
+
+      - name: Verify outputs
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.new-version }}
+          CHANGED: ${{ steps.bump.outputs.changed-files }}
+        run: |
+          set -eu
+          [ "$NEW_VERSION" = "1.1.0" ] || { echo "expected new-version=1.1.0, got '$NEW_VERSION'"; exit 1; }
+          echo "$CHANGED" | grep -qx 'pyproject.toml' || { echo "pyproject.toml missing from changed-files"; exit 1; }
+          echo "$CHANGED" | grep -qx 'CHANGELOG.md' || { echo "CHANGELOG.md missing from changed-files"; exit 1; }
+
+      - name: Verify the files actually changed
+        run: |
+          set -eu
+          grep -q 'version = "1.1.0"' pyproject.toml
+          grep -qF '"version": "1.1.0"' .claude-plugin/plugin.json
+          grep -qF '## [1.1.0] - 2026-05-11' CHANGELOG.md
+          grep -qF 'Integration-test release.' CHANGELOG.md

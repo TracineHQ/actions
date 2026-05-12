@@ -1,0 +1,11 @@
+# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Sample entry for integration test.
+
+## [1.0.0] - 2026-01-01
+
+Initial fixture release.

@@ -1,0 +1,30 @@
+version: 2
+updates:
+  # Track GitHub Actions used in our workflows. The point of an actions repo is
+  # supply-chain hygiene; without dependabot, the SHA-pinned upstream actions
+  # (setup-python, checkout, setup-uv) rot silently.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:30"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    cooldown:
+      default-days: 7
+
+  # Track dev-only Python deps (pytest, ruff, mypy). bump.py has no runtime
+  # deps; this catches compromises in the tooling that runs tests + lint.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "04:35"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    cooldown:
+      default-days: 7
